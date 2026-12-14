@@ -4,3 +4,5 @@
 4 commit: se uso IA para que me dijiera como se formateaba el precio a pesos chilenos
 5 commit: no se ocupo IA 
 6 commit: se uso IA para que me dijiera como se agregaba el formulario
+7 commit: no se ocupo IA 
+8 commit: no se ocupo IA
