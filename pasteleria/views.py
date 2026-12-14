@@ -11,14 +11,14 @@ def inicio(request):
     return render(request, 'inicio.html', {'productos': productos})
 
 
-def detalle_producto(request, producto_id):
-    producto = Producto.objects.filter(
-        pk=producto_id,
-        disponible=True,
-        stock__gt=0,
-    ).first()
-    if producto is None:
-        return render(request, '404.html', status=404)
+def detalle_producto(request, pk):
+    producto = get_object_or_404(Producto, pk=pk, disponible=True)
+    if producto.stock == 0:
+        return render(
+            request,
+            'producto.html',
+            {'producto': producto, 'formulario': None},
+        )
 
     formulario = EncargoForm(request.POST if request.method == 'POST' else None)
     formulario.fields['cantidad'].widget.attrs['max'] = producto.stock
@@ -44,8 +44,15 @@ def detalle_producto(request, producto_id):
                 except Producto.DoesNotExist:
                     return render(request, '404.html', status=404)
 
-            if not producto.disponible or producto.stock == 0:
+            if not producto.disponible:
                 return render(request, '404.html', status=404)
+
+            if producto.stock == 0:
+                return render(
+                    request,
+                    'producto.html',
+                    {'producto': producto, 'formulario': None},
+                )
 
             formulario.add_error(
                 'cantidad',

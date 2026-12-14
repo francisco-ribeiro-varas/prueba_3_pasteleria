@@ -81,6 +81,10 @@ class PaginasTest(TestCase):
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
             precio=15990,
+            porciones=14,
+            apto_celiacos=True,
+            imagen='productos/images.png',
+            imagen_2='productos/images_2.png',
             stock=3,
         )
 
@@ -92,6 +96,13 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'name="correo"')
         self.assertContains(response, 'name="fecha_retiro"')
         self.assertContains(response, 'name="cantidad"')
+        self.assertContains(response, '/media/productos/images.png')
+        self.assertContains(response, '/media/productos/images_2.png')
+        self.assertContains(response, 'Tortas')
+        self.assertContains(response, '$ 15.990 CLP')
+        self.assertContains(response, 'Porciones: 14')
+        self.assertContains(response, 'Apto para celíacos: Sí')
+        self.assertContains(response, 'Stock: 3')
 
     def test_precio_se_muestra_formateado_a_pesos_chilenos(self):
         self.crear_producto(
@@ -209,7 +220,7 @@ class PaginasTest(TestCase):
             producto.imagen.delete(save=False)
             producto.imagen_2.delete(save=False)
 
-    @override_settings(DEBUG=True)
+    @override_settings(DEBUG=False)
     def test_pagina_404_para_producto_no_disponible(self):
         producto = self.crear_producto(
             nombre='Torta agotada',
@@ -234,7 +245,7 @@ class PaginasTest(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(Encargo.objects.count(), 0)
 
-    @override_settings(DEBUG=True)
+    @override_settings(DEBUG=False)
     def test_pagina_404_para_producto_eliminado(self):
         producto = self.crear_producto(
             nombre='Torta eliminada',
@@ -276,8 +287,10 @@ class PaginasTest(TestCase):
         self.assertEqual(producto.encargos.count(), 1)
 
         response = self.client.get(reverse('detalle_producto', args=[producto.pk]))
-        self.assertEqual(response.status_code, 404)
-        self.assertTemplateUsed(response, '404.html')
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'producto.html')
+        self.assertContains(response, 'Agotado por hoy')
+        self.assertNotContains(response, 'Confirmar pedido')
 
         response = self.client.get(url_confirmacion)
 
@@ -321,8 +334,11 @@ class PaginasTest(TestCase):
 
         response = self.client.get(reverse('detalle_producto', args=[producto.pk]))
 
-        self.assertEqual(response.status_code, 404)
-        self.assertTemplateUsed(response, '404.html')
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'producto.html')
+        self.assertContains(response, 'Agotado por hoy')
+        self.assertContains(response, 'Stock: 0')
+        self.assertNotContains(response, 'Confirmar pedido')
 
         response = self.client.post(
             reverse('detalle_producto', args=[producto.pk]),
@@ -334,7 +350,8 @@ class PaginasTest(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Agotado por hoy')
         self.assertEqual(Encargo.objects.count(), 0)
 
     def test_compra_de_cantidad_superior_al_stock_no_crea_pedido_ni_descuenta(self):

@@ -24,28 +24,33 @@
 <body>
     <main>
         <div class="product-images" aria-label="Imágenes de {{ producto.nombre }}">
-            {% if producto.imagen %}
-                <img class="product-image" src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}">
-            {% endif %}
+            <img class="product-image" src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}">
             {% if producto.imagen_2 %}
                 <img class="product-image" src="{{ producto.imagen_2.url }}" alt="{{ producto.nombre }}">
             {% endif %}
         </div>
         <h1>{{ producto.nombre }}</h1>
         <p>{{ producto.descripcion }}</p>
-        <p class="price">{{ producto.precio_formateado }} por unidad</p>
-        <p>Quedan {{ producto.stock }} unidad(es).</p>
-        <form method="post">
-            {% csrf_token %}
-            {{ formulario.non_field_errors }}
-            {% for campo in formulario %}
-                <label for="{{ campo.id_for_label }}">{{ campo.label }}
-                    {{ campo }}
-                    {{ campo.errors }}
-                </label>
-            {% endfor %}
-            <button type="submit">Confirmar pedido</button>
-        </form>
+        <p>Línea: {{ producto.linea.nombre }}</p>
+        <p class="price">{{ producto.precio_formateado }} CLP</p>
+        <p>Porciones: {{ producto.porciones }}</p>
+        <p>Apto para celíacos: {% if producto.apto_celiacos %}Sí{% else %}No{% endif %}</p>
+        <p>Stock: {{ producto.stock }}</p>
+        {% if producto.stock == 0 %}
+            <p>Agotado por hoy</p>
+        {% else %}
+            <form method="post">
+                {% csrf_token %}
+                {{ formulario.non_field_errors }}
+                {% for campo in formulario %}
+                    <label for="{{ campo.id_for_label }}">{{ campo.label }}
+                        {{ campo }}
+                        {{ campo.errors }}
+                    </label>
+                {% endfor %}
+                <button type="submit">Confirmar pedido</button>
+            </form>
+        {% endif %}
         <a class="back" href="{% url 'inicio' %}">Volver a las tortas</a>
     </main>
 </body>
