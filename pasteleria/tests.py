@@ -107,6 +107,11 @@ class PaginasTest(TestCase):
         )
         self.client.force_login(usuario)
 
+        response = self.client.get(reverse('admin:pasteleria_producto_add'))
+        self.assertContains(response, 'name="imagen"')
+        self.assertContains(response, 'name="imagen_2"')
+        self.assertNotContains(response, 'name="imagen_url"')
+
         response = self.client.post(
             reverse('admin:pasteleria_producto_add'),
             {
@@ -132,6 +137,9 @@ class PaginasTest(TestCase):
         imagen_buffer = BytesIO()
         Image.new('RGB', (1, 1), color='white').save(imagen_buffer, format='PNG')
         imagen_png = imagen_buffer.getvalue()
+        segunda_imagen_buffer = BytesIO()
+        Image.new('RGB', (1, 1), color='pink').save(segunda_imagen_buffer, format='PNG')
+        segunda_imagen_png = segunda_imagen_buffer.getvalue()
 
         with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
             response = self.client.post(
@@ -141,6 +149,11 @@ class PaginasTest(TestCase):
                     'descripcion': 'Cheesecake de frutilla',
                     'precio': '8500.00',
                     'imagen': SimpleUploadedFile('cheesecake.png', imagen_png, content_type='image/png'),
+                    'imagen_2': SimpleUploadedFile(
+                        'cheesecake-segunda.png',
+                        segunda_imagen_png,
+                        content_type='image/png',
+                    ),
                     'imagen_url': '',
                     'stock': '1',
                     'disponible': 'on',
@@ -151,9 +164,16 @@ class PaginasTest(TestCase):
 
             response = self.client.get('/')
             self.assertContains(response, '/media/productos/cheesecake.png')
+            self.assertContains(response, '/media/productos/cheesecake-segunda.png')
+
+            producto = Producto.objects.get(nombre='Cheesecake')
+            response = self.client.get(reverse('detalle_producto', args=[producto.pk]))
+            self.assertContains(response, '/media/productos/cheesecake.png')
+            self.assertContains(response, '/media/productos/cheesecake-segunda.png')
 
             response = self.client.get('/admin/pasteleria/producto/')
             self.assertContains(response, '/media/productos/cheesecake.png')
+            self.assertContains(response, '/media/productos/cheesecake-segunda.png')
 
     @override_settings(DEBUG=True)
     def test_pagina_404_para_producto_no_disponible(self):

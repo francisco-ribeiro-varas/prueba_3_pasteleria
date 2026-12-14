@@ -70,6 +70,7 @@
         .card p { color: var(--muted); font: 0.95rem/1.5 Arial, sans-serif; }
         .products { padding-top: 1rem; padding-bottom: 3.5rem; text-align: center; }
         .products h2 { font-size: 2rem; }
+        .product-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
         .product-image { width: 100%; height: 180px; border-radius: 0.6rem; object-fit: cover; }
         .product-price { color: var(--pink); font: bold 1.1rem Arial, sans-serif; }
         footer { border-top: 1px solid #f0dfd4; color: var(--muted); font: 0.9rem Arial, sans-serif; text-align: center; }
@@ -125,13 +126,21 @@
                 <div class="cards">
                     {% for producto in productos %}
                         <article class="card">
-                            {% if producto.imagen %}
-                                <img class="product-image" src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}">
-                            {% elif producto.imagen_url %}
-                                <img class="product-image" src="{{ producto.imagen_url }}" alt="{{ producto.nombre }}">
-                            {% else %}
-                                <span aria-hidden="true">🍰</span>
-                            {% endif %}
+                            <div class="product-images" aria-label="Imágenes de {{ producto.nombre }}">
+                                {% if producto.imagen %}
+                                    <img class="product-image" src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}">
+                                {% endif %}
+                                {% if producto.imagen_2 %}
+                                    <img class="product-image" src="{{ producto.imagen_2.url }}" alt="{{ producto.nombre }}">
+                                {% endif %}
+                                {% if not producto.imagen and not producto.imagen_2 %}
+                                    {% if producto.imagen_url %}
+                                        <img class="product-image" src="{{ producto.imagen_url }}" alt="{{ producto.nombre }}">
+                                    {% else %}
+                                        <span aria-hidden="true">🍰</span>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
                             <h3>{{ producto.nombre }}</h3>
                             <p>{{ producto.descripcion }}</p>
                             <p class="product-price">{{ producto.precio_formateado }}</p>
