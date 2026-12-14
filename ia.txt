@@ -6,3 +6,5 @@
 6 commit: se uso IA para que me dijiera como se agregaba el formulario
 7 commit: no se ocupo IA 
 8 commit: no se ocupo IA
+9 commit: se ocupo IA para que me dijera como se ajustaban los modelos u sobre el encargo en cascada
+10 commit:  
