@@ -1,17 +1,20 @@
 from django import forms
 
-from .models import Pedido
+from .models import Encargo
 
 
-class PedidoForm(forms.ModelForm):
+class EncargoForm(forms.ModelForm):
     cantidad = forms.IntegerField(min_value=1, widget=forms.NumberInput(attrs={'min': 1}))
 
     class Meta:
-        model = Pedido
-        fields = ('nombre_cliente', 'correo', 'telefono', 'cantidad')
+        model = Encargo
+        fields = ('nombre_cliente', 'correo', 'fecha_retiro', 'cantidad')
+        widgets = {
+            'fecha_retiro': forms.DateInput(attrs={'type': 'date'}),
+        }
         labels = {
             'nombre_cliente': 'Nombre',
             'correo': 'Correo electrónico',
-            'telefono': 'Teléfono',
+            'fecha_retiro': 'Fecha de retiro',
             'cantidad': 'Cantidad',
         }

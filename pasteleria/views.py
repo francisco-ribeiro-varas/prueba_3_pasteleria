@@ -2,8 +2,8 @@ from django.db import transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import PedidoForm
-from .models import Pedido, Producto
+from .forms import EncargoForm
+from .models import Encargo, Producto
 
 
 def inicio(request):
@@ -20,7 +20,7 @@ def detalle_producto(request, producto_id):
     if producto is None:
         return render(request, '404.html', status=404)
 
-    formulario = PedidoForm(request.POST if request.method == 'POST' else None)
+    formulario = EncargoForm(request.POST if request.method == 'POST' else None)
     formulario.fields['cantidad'].widget.attrs['max'] = producto.stock
 
     if request.method == 'POST':
@@ -34,12 +34,10 @@ def detalle_producto(request, producto_id):
                 ).update(stock=F('stock') - cantidad)
 
                 if stock_descontado:
-                    pedido = formulario.save(commit=False)
-                    pedido.producto = producto
-                    pedido.producto_nombre = producto.nombre
-                    pedido.precio_unitario = producto.precio
-                    pedido.save()
-                    return redirect('pedido_confirmado', pedido_id=pedido.pk)
+                    encargo = formulario.save(commit=False)
+                    encargo.producto = producto
+                    encargo.save()
+                    return redirect('pedido_confirmado', pedido_id=encargo.pk)
 
                 try:
                     producto.refresh_from_db()
@@ -63,8 +61,8 @@ def detalle_producto(request, producto_id):
 
 
 def pedido_confirmado(request, pedido_id):
-    pedido = get_object_or_404(Pedido, pk=pedido_id)
-    return render(request, 'pedido_confirmado.html', {'pedido': pedido})
+    encargo = get_object_or_404(Encargo, pk=pedido_id)
+    return render(request, 'pedido_confirmado.html', {'encargo': encargo})
 
 
 def pagina_no_encontrada(request, exception):

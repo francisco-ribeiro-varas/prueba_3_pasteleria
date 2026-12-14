@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pedido recibido | Pastelería Dulce Hogar</title>
+    <title>Encargo recibido | Pastelería Dulce Hogar</title>
     <style>
         * { box-sizing: border-box; }
         body { display: grid; min-height: 100vh; margin: 0; padding: 1.5rem; place-items: center; background: #fffaf3; color: #392b2c; font-family: Georgia, "Times New Roman", serif; text-align: center; }
@@ -15,8 +15,9 @@
 </head>
 <body>
     <main>
-        <h1>¡Pedido recibido!</h1>
-        <p>Registramos tu pedido de {{ pedido.cantidad }} unidad(es) de {{ pedido.producto_nombre }}.</p>
+        <h1>¡Encargo recibido!</h1>
+        <p>Registramos el encargo {{ encargo.codigo }} de {{ encargo.cantidad }} unidad(es) de {{ encargo.producto.nombre }}.</p>
+        <p>Fecha de retiro: {{ encargo.fecha_retiro }}</p>
         <a href="{% url 'inicio' %}">Volver a las tortas</a>
     </main>
 </body>

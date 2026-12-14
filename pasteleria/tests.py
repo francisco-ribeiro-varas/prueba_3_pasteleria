@@ -1,16 +1,41 @@
 from io import BytesIO
+from datetime import date
 from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from .models import Pedido, Producto
+from .models import Encargo, Linea, Producto
 
 
 class PaginasTest(TestCase):
+    def setUp(self):
+        self.linea = Linea.objects.create(nombre='Tortas')
+
+    def crear_producto(self, **campos):
+        datos = {
+            'linea': self.linea,
+            'nombre': 'Torta de prueba',
+            'descripcion': 'Torta para 10 personas',
+            'precio': 15990,
+            'porciones': 10,
+            'apto_celiacos': False,
+            'imagen': 'productos/prueba.png',
+            'stock': 0,
+            'disponible': True,
+        }
+        datos.update(campos)
+        return Producto.objects.create(**datos)
+
+    def crear_imagen(self, nombre='prueba.png'):
+        imagen_buffer = BytesIO()
+        Image.new('RGB', (1, 1), color='white').save(imagen_buffer, format='PNG')
+        return SimpleUploadedFile(nombre, imagen_buffer.getvalue(), content_type='image/png')
+
     def test_pagina_inicial(self):
         response = self.client.get('/')
 
@@ -19,16 +44,16 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Pastelería Dulce Hogar')
 
     def test_pagina_inicial_muestra_productos_disponibles_y_agotados(self):
-        Producto.objects.create(
+        self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=5,
         )
-        Producto.objects.create(
+        self.crear_producto(
             nombre='Galletas agotadas',
             descripcion='Galletas de temporada',
-            precio='2500.00',
+            precio=2500,
             disponible=False,
             stock=5,
         )
@@ -40,10 +65,10 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'No disponible')
 
     def test_pagina_inicial_no_muestra_productos_eliminados(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta eliminada',
             descripcion='Ya no existe',
-            precio='1000.00',
+            precio=1000,
         )
         producto.delete()
 
@@ -52,10 +77,10 @@ class PaginasTest(TestCase):
         self.assertNotContains(response, 'Torta eliminada')
 
     def test_producto_disponible_muestra_formulario_de_compra(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=3,
         )
 
@@ -65,14 +90,14 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Confirmar pedido')
         self.assertContains(response, 'name="nombre_cliente"')
         self.assertContains(response, 'name="correo"')
-        self.assertContains(response, 'name="telefono"')
+        self.assertContains(response, 'name="fecha_retiro"')
         self.assertContains(response, 'name="cantidad"')
 
     def test_precio_se_muestra_formateado_a_pesos_chilenos(self):
-        Producto.objects.create(
+        self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=3,
         )
 
@@ -81,10 +106,10 @@ class PaginasTest(TestCase):
         self.assertContains(response, '$ 15.990')
 
     def test_admin_muestra_precio_formateado_a_pesos_chilenos(self):
-        Producto.objects.create(
+        self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=3,
         )
 
@@ -112,20 +137,25 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'name="imagen_2"')
         self.assertNotContains(response, 'name="imagen_url"')
 
-        response = self.client.post(
-            reverse('admin:pasteleria_producto_add'),
-            {
-                'nombre': 'Cheesecake',
-                'descripcion': 'Cheesecake de frutilla',
-                'precio': '8500.00',
-                'imagen_url': '',
-                'stock': '5',
-                'disponible': 'on',
-            },
-        )
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            response = self.client.post(
+                reverse('admin:pasteleria_producto_add'),
+                {
+                    'nombre': 'Cheesecake',
+                    'descripcion': 'Cheesecake de frutilla',
+                    'linea': str(self.linea.pk),
+                    'precio': '8500',
+                    'porciones': '8',
+                    'apto_celiacos': 'on',
+                    'imagen': self.crear_imagen('cheesecake.png'),
+                    'stock': '5',
+                    'disponible': 'on',
+                },
+            )
 
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Producto.objects.filter(nombre='Cheesecake').exists())
+        Producto.objects.get(nombre='Cheesecake').imagen.delete(save=False)
 
     def test_imagen_cargada_en_admin_aparece_en_sitio_y_listado_admin(self):
         usuario = get_user_model().objects.create_superuser(
@@ -147,14 +177,16 @@ class PaginasTest(TestCase):
                 {
                     'nombre': 'Cheesecake',
                     'descripcion': 'Cheesecake de frutilla',
-                    'precio': '8500.00',
+                    'linea': str(self.linea.pk),
+                    'precio': '8500',
+                    'porciones': '8',
+                    'apto_celiacos': '',
                     'imagen': SimpleUploadedFile('cheesecake.png', imagen_png, content_type='image/png'),
                     'imagen_2': SimpleUploadedFile(
                         'cheesecake-segunda.png',
                         segunda_imagen_png,
                         content_type='image/png',
                     ),
-                    'imagen_url': '',
                     'stock': '1',
                     'disponible': 'on',
                 },
@@ -174,13 +206,15 @@ class PaginasTest(TestCase):
             response = self.client.get('/admin/pasteleria/producto/')
             self.assertContains(response, '/media/productos/cheesecake.png')
             self.assertContains(response, '/media/productos/cheesecake-segunda.png')
+            producto.imagen.delete(save=False)
+            producto.imagen_2.delete(save=False)
 
     @override_settings(DEBUG=True)
     def test_pagina_404_para_producto_no_disponible(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta agotada',
             descripcion='Sin stock',
-            precio='1000.00',
+            precio=1000,
             disponible=False,
         )
 
@@ -193,19 +227,19 @@ class PaginasTest(TestCase):
             {
                 'nombre_cliente': 'Ana Pérez',
                 'correo': 'ana@example.com',
-                'telefono': '+56912345678',
+                'fecha_retiro': '2026-12-20',
                 'cantidad': '1',
             },
         )
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(Encargo.objects.count(), 0)
 
     @override_settings(DEBUG=True)
     def test_pagina_404_para_producto_eliminado(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta eliminada',
             descripcion='Ya no existe',
-            precio='1000.00',
+            precio=1000,
         )
         producto_id = producto.pk
         producto.delete()
@@ -216,10 +250,10 @@ class PaginasTest(TestCase):
         self.assertTemplateUsed(response, '404.html')
 
     def test_compra_se_guarda_y_recargar_confirmacion_no_duplica_pedido(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=2,
         )
 
@@ -228,17 +262,18 @@ class PaginasTest(TestCase):
             {
                 'nombre_cliente': 'Ana Pérez',
                 'correo': 'ana@example.com',
-                'telefono': '+56912345678',
+                'fecha_retiro': '2026-12-20',
                 'cantidad': '2',
             },
         )
 
-        pedido = Pedido.objects.get()
-        self.assertRedirects(response, reverse('pedido_confirmado', args=[pedido.pk]))
+        encargo = Encargo.objects.get()
+        self.assertTrue(encargo.codigo)
+        self.assertRedirects(response, reverse('pedido_confirmado', args=[encargo.pk]))
         url_confirmacion = response.url
         producto.refresh_from_db()
         self.assertEqual(producto.stock, 0)
-        self.assertEqual(producto.pedidos.count(), 1)
+        self.assertEqual(producto.encargos.count(), 1)
 
         response = self.client.get(reverse('detalle_producto', args=[producto.pk]))
         self.assertEqual(response.status_code, 404)
@@ -247,14 +282,14 @@ class PaginasTest(TestCase):
         response = self.client.get(url_confirmacion)
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Pedido recibido')
-        self.assertEqual(producto.pedidos.count(), 1)
+        self.assertContains(response, 'Encargo recibido')
+        self.assertEqual(producto.encargos.count(), 1)
 
     def test_compra_no_permite_cantidad_cero(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=5,
         )
 
@@ -263,20 +298,20 @@ class PaginasTest(TestCase):
             {
                 'nombre_cliente': 'Ana Pérez',
                 'correo': 'ana@example.com',
-                'telefono': '+56912345678',
+                'fecha_retiro': '2026-12-20',
                 'cantidad': '0',
             },
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(producto.pedidos.count(), 0)
+        self.assertEqual(producto.encargos.count(), 0)
 
     @override_settings(DEBUG=True)
     def test_producto_sin_stock_no_se_puede_comprar(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta agotada',
             descripcion='Sin stock',
-            precio='1000.00',
+            precio=1000,
             stock=0,
         )
 
@@ -294,19 +329,19 @@ class PaginasTest(TestCase):
             {
                 'nombre_cliente': 'Ana Pérez',
                 'correo': 'ana@example.com',
-                'telefono': '+56912345678',
+                'fecha_retiro': '2026-12-20',
                 'cantidad': '1',
             },
         )
 
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(Encargo.objects.count(), 0)
 
     def test_compra_de_cantidad_superior_al_stock_no_crea_pedido_ni_descuenta(self):
-        producto = Producto.objects.create(
+        producto = self.crear_producto(
             nombre='Torta de chocolate',
             descripcion='Torta artesanal',
-            precio='15990.00',
+            precio=15990,
             stock=2,
         )
 
@@ -315,7 +350,7 @@ class PaginasTest(TestCase):
             {
                 'nombre_cliente': 'Ana Pérez',
                 'correo': 'ana@example.com',
-                'telefono': '+56912345678',
+                'fecha_retiro': '2026-12-20',
                 'cantidad': '3',
             },
         )
@@ -324,4 +359,49 @@ class PaginasTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Solo quedan 2 unidades disponibles')
         self.assertEqual(producto.stock, 2)
-        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(Encargo.objects.count(), 0)
+
+
+class ModelosTest(TestCase):
+    def test_linea_no_permite_nombres_duplicados(self):
+        Linea.objects.create(nombre='Tortas')
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Linea.objects.create(nombre='Tortas')
+
+    def test_codigo_encargo_es_unico_y_eliminacion_cascada(self):
+        linea = Linea.objects.create(nombre='Tortas')
+        producto = Producto.objects.create(
+            linea=linea,
+            nombre='Torta de prueba',
+            descripcion='Torta para 10 personas',
+            precio=15990,
+            porciones=10,
+            apto_celiacos=False,
+            imagen='productos/prueba.png',
+        )
+        Encargo.objects.create(
+            producto=producto,
+            codigo='ENC-UNICO',
+            nombre_cliente='Ana Pérez',
+            correo='ana@example.com',
+            fecha_retiro=date(2026, 12, 20),
+            cantidad=1,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Encargo.objects.create(
+                    producto=producto,
+                    codigo='ENC-UNICO',
+                    nombre_cliente='Otra persona',
+                    correo='otra@example.com',
+                    fecha_retiro=date(2026, 12, 20),
+                    cantidad=1,
+                )
+
+        linea.delete()
+
+        self.assertFalse(Producto.objects.filter(pk=producto.pk).exists())
+        self.assertEqual(Encargo.objects.count(), 0)

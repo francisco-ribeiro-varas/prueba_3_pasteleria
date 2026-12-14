@@ -1,12 +1,17 @@
 from django.contrib import admin
 from django.utils.html import format_html, format_html_join
 
-from .models import Pedido, Producto
+from .models import Encargo, Linea, Producto
 
 
 @admin.display(description='Precio')
 def precio_clp(obj):
     return obj.precio_formateado
+
+
+@admin.register(Linea)
+class LineaAdmin(admin.ModelAdmin):
+    search_fields = ('nombre',)
 
 
 @admin.display(description='Imágenes')
@@ -18,12 +23,6 @@ def imagen_preview(obj):
             '<img src="{}" alt="{}" style="width: 64px; height: 64px; object-fit: cover; margin-right: 4px;">',
             ((imagen.url, obj.nombre) for imagen in imagenes),
         )
-    if obj.imagen_url:
-        return format_html(
-            '<img src="{}" alt="{}" style="width: 64px; height: 64px; object-fit: cover;">',
-            obj.imagen_url,
-            obj.nombre,
-        )
     return 'Sin imagen'
 
 
@@ -32,13 +31,19 @@ class ProductoAdmin(admin.ModelAdmin):
     list_display = ('nombre', imagen_preview, precio_clp, 'stock', 'disponible')
     list_filter = ('disponible',)
     search_fields = ('nombre', 'descripcion')
-    exclude = ('imagen_url',)
 
 
-@admin.register(Pedido)
-class PedidoAdmin(admin.ModelAdmin):
-    list_display = ('id', 'producto_nombre', 'nombre_cliente', 'cantidad', 'fecha')
-    list_filter = ('fecha',)
-    search_fields = ('producto_nombre', 'nombre_cliente', 'correo', 'telefono')
-    readonly_fields = ('producto', 'producto_nombre', 'precio_unitario', 'cantidad',
-                       'nombre_cliente', 'correo', 'telefono', 'fecha')
+@admin.register(Encargo)
+class EncargoAdmin(admin.ModelAdmin):
+    list_display = ('codigo', 'producto', 'nombre_cliente', 'cantidad', 'fecha_retiro', 'fecha_creacion')
+    list_filter = ('fecha_retiro', 'fecha_creacion')
+    search_fields = ('codigo', 'producto__nombre', 'nombre_cliente', 'correo')
+    readonly_fields = (
+        'producto',
+        'codigo',
+        'nombre_cliente',
+        'correo',
+        'fecha_retiro',
+        'cantidad',
+        'fecha_creacion',
+    )

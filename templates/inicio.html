@@ -133,13 +133,6 @@
                                 {% if producto.imagen_2 %}
                                     <img class="product-image" src="{{ producto.imagen_2.url }}" alt="{{ producto.nombre }}">
                                 {% endif %}
-                                {% if not producto.imagen and not producto.imagen_2 %}
-                                    {% if producto.imagen_url %}
-                                        <img class="product-image" src="{{ producto.imagen_url }}" alt="{{ producto.nombre }}">
-                                    {% else %}
-                                        <span aria-hidden="true">🍰</span>
-                                    {% endif %}
-                                {% endif %}
                             </div>
                             <h3>{{ producto.nombre }}</h3>
                             <p>{{ producto.descripcion }}</p>

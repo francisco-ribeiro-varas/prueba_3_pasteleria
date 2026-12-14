@@ -30,9 +30,6 @@
             {% if producto.imagen_2 %}
                 <img class="product-image" src="{{ producto.imagen_2.url }}" alt="{{ producto.nombre }}">
             {% endif %}
-            {% if not producto.imagen and not producto.imagen_2 and producto.imagen_url %}
-                <img class="product-image" src="{{ producto.imagen_url }}" alt="{{ producto.nombre }}">
-            {% endif %}
         </div>
         <h1>{{ producto.nombre }}</h1>
         <p>{{ producto.descripcion }}</p>
