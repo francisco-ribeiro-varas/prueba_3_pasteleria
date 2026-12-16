@@ -592,6 +592,86 @@ class PaginasTest(TestCase):
         self.assertEqual(Encargo.objects.count(), 0)
 
 
+class ApiPublicaTest(TestCase):
+    def setUp(self):
+        self.linea = Linea.objects.create(nombre='Tortas')
+
+    def crear_producto(self, **campos):
+        datos = {
+            'linea': self.linea,
+            'nombre': 'Torta API',
+            'descripcion': 'Producto de prueba',
+            'precio': 15990,
+            'porciones': 8,
+            'apto_celiacos': False,
+            'imagen': 'productos/torta-api.png',
+            'stock': 2,
+            'disponible': True,
+        }
+        datos.update(campos)
+        return Producto.objects.create(**datos)
+
+    def test_api_lineas_devuelve_id_y_nombre_sin_autenticacion(self):
+        response = self.client.get(reverse('api_lineas'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn({'id': self.linea.pk, 'nombre': 'Tortas'}, response.json())
+        self.assertEqual(len(response.json()), Linea.objects.count())
+
+    def test_api_productos_lista_solo_disponibles_y_expone_urls_absolutas(self):
+        producto = self.crear_producto(imagen_2='productos/torta-api-2.png')
+        agotado = self.crear_producto(nombre='Torta agotada', stock=0)
+        self.crear_producto(nombre='No disponible', disponible=False)
+
+        response = self.client.get(reverse('api_productos'))
+
+        self.assertEqual(response.status_code, 200)
+        resultados = {item['id']: item for item in response.json()}
+        self.assertEqual(set(resultados), {producto.pk, agotado.pk})
+        self.assertEqual(resultados[producto.pk]['linea'], 'Tortas')
+        self.assertEqual(resultados[producto.pk]['precio'], 15990)
+        self.assertEqual(resultados[producto.pk]['stock'], 2)
+        self.assertFalse(resultados[producto.pk]['agotado'])
+        self.assertEqual(
+            resultados[producto.pk]['imagen'],
+            'http://testserver/media/productos/torta-api.png',
+        )
+        self.assertEqual(
+            resultados[producto.pk]['imagen_2'],
+            'http://testserver/media/productos/torta-api-2.png',
+        )
+        self.assertTrue(resultados[agotado.pk]['agotado'])
+        self.assertNotIn('imagen_2', resultados[agotado.pk])
+
+    def test_api_detalle_devuelve_producto_disponible_y_oculta_no_disponibles(self):
+        producto = self.crear_producto()
+        no_disponible = self.crear_producto(nombre='No disponible', disponible=False)
+
+        response = self.client.get(reverse('api_producto_detalle', args=[producto.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], producto.pk)
+
+        response = self.client.get(reverse('api_producto_detalle', args=[no_disponible.pk]))
+        self.assertEqual(response.status_code, 404)
+
+        response = self.client.get(reverse('api_producto_detalle', args=[99999]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_api_publica_rechaza_escrituras(self):
+        producto = self.crear_producto()
+
+        urls = (
+            reverse('api_lineas'),
+            reverse('api_productos'),
+            reverse('api_producto_detalle', args=[producto.pk]),
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.post(url, {})
+                self.assertEqual(response.status_code, 405)
+
+
 class RegistroTest(TestCase):
     def setUp(self):
         self.datos_registro = {

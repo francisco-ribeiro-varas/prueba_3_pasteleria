@@ -20,10 +20,17 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import path
 
-from pasteleria import views
+from pasteleria import api_views, views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/lineas/', api_views.LineaListAPIView.as_view(), name='api_lineas'),
+    path('api/productos/', api_views.ProductoListAPIView.as_view(), name='api_productos'),
+    path(
+        'api/productos/<int:pk>/',
+        api_views.ProductoDetailAPIView.as_view(),
+        name='api_producto_detalle',
+    ),
     path('', views.inicio, name='inicio'),
     path('registro/', views.registro, name='registro'),
     path(
