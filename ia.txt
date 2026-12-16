@@ -19,3 +19,4 @@
 20 commit: se ocupo IA para guiarme como agregar endpoints privados, GET para listar y para ver detalle de encargos propios
 21 commit: no se ocupo IA
 22 commit: no se ocupo IA
+23 commit: se ocupo IA para que me dijiera como se configura las variables de entorno, host, CSRF y estaticos para produccion

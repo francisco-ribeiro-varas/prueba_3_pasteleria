@@ -10,8 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,12 +24,45 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-c@cr)&hv@wv_rn2^%mk^&cx3h42p!)rd9^ydpww)ng)sn4q+ji'
+SECRET_KEY = os.environ.get('SECRET_KEY', 'clave-local-dev')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
-ALLOWED_HOSTS = []
+if not DEBUG and (not os.environ.get('SECRET_KEY') or SECRET_KEY == 'clave-local-dev'):
+    raise ImproperlyConfigured('Define una SECRET_KEY segura para producción.')
+
+
+def _environment_hosts(name):
+    hosts = []
+    for value in os.environ.get(name, '').split(','):
+        host = value.strip().rstrip('/')
+        if '://' in host:
+            host = host.split('://', 1)[1]
+        host = host.split('/', 1)[0]
+        if host:
+            hosts.append(host)
+    return hosts
+
+
+public_hosts = _environment_hosts('ALLOWED_HOSTS')
+public_hosts.extend(_environment_hosts('PYTHONANYWHERE_DOMAIN'))
+public_hosts.extend(_environment_hosts('VERCEL_URL'))
+public_hosts.extend(_environment_hosts('VERCEL_PROJECT_PRODUCTION_URL'))
+public_hosts = list(dict.fromkeys(public_hosts))
+ALLOWED_HOSTS = list(dict.fromkeys(['127.0.0.1', 'localhost', *public_hosts]))
+
+csrf_origins = ['http://127.0.0.1', 'http://localhost']
+for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(','):
+    origin = origin.strip().rstrip('/')
+    if origin:
+        if '://' not in origin:
+            origin = f'https://{origin}'
+        csrf_origins.append(origin)
+csrf_origins.extend(
+    f'https://{host}' for host in public_hosts if '*' not in host
+)
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(csrf_origins))
 
 
 # Application definition
@@ -44,6 +80,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'pasteleria.middleware.AdminSessionIsolationMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -136,7 +173,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
