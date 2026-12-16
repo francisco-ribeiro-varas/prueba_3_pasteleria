@@ -809,6 +809,118 @@ class ApiEncargosPrivadaTest(TestCase):
                     self.assertEqual(response.status_code, 405)
 
 
+class ApiProductosDetalleTest(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_superuser(
+            username='admin_productos',
+            email='admin_productos@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+        self.usuario = user_model.objects.create_user(
+            username='cliente_productos',
+            email='cliente_productos@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+        linea = Linea.objects.create(nombre='Tortas API detalle')
+        datos_producto = {
+            'linea': linea,
+            'descripcion': 'Producto para probar el detalle API',
+            'precio': 5000,
+            'porciones': 4,
+            'apto_celiacos': False,
+            'imagen': 'productos/detalle-api.png',
+            'stock': 2,
+        }
+        self.disponible = Producto.objects.create(
+            nombre='Disponible',
+            disponible=True,
+            **datos_producto,
+        )
+        self.no_disponible = Producto.objects.create(
+            nombre='No disponible',
+            disponible=False,
+            **datos_producto,
+        )
+        self.api_client = APIClient()
+
+    def cliente_con_token(self, usuario):
+        response = self.api_client.post(
+            reverse('token_obtain_pair'),
+            {'username': usuario.username, 'password': 'S4f!Qw9$zK2p'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        cliente = APIClient()
+        cliente.credentials(HTTP_AUTHORIZATION=f'Bearer {response.data["access"]}')
+        return cliente
+
+    def test_detalle_publico_y_usuario_normal_solo_ven_disponibles(self):
+        response = self.api_client.get(
+            reverse('api_producto_detalle', args=[self.disponible.pk]),
+        )
+        self.assertEqual(response.status_code, 200)
+
+        response = self.api_client.get(
+            reverse('api_producto_detalle', args=[self.no_disponible.pk]),
+        )
+        self.assertEqual(response.status_code, 404)
+
+        cliente = self.cliente_con_token(self.usuario)
+        response = cliente.get(
+            reverse('api_producto_detalle', args=[self.disponible.pk]),
+        )
+        self.assertEqual(response.status_code, 200)
+
+        response = cliente.get(
+            reverse('api_producto_detalle', args=[self.no_disponible.pk]),
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_staff_con_jwt_puede_ver_productos_no_disponibles(self):
+        cliente = self.cliente_con_token(self.admin)
+
+        response = cliente.get(
+            reverse('api_producto_detalle', args=[self.no_disponible.pk]),
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_patch_exige_staff_y_actualiza_solo_campos_permitidos(self):
+        url = reverse('api_producto_detalle', args=[self.no_disponible.pk])
+        response = self.api_client.patch(url, {'stock': 10}, format='json')
+        self.assertEqual(response.status_code, 401)
+
+        cliente = self.cliente_con_token(self.usuario)
+        response = cliente.patch(url, {'stock': 10}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+        cliente = self.cliente_con_token(self.admin)
+        response = cliente.patch(
+            url,
+            {'precio': 7500, 'stock': 10, 'disponible': True, 'nombre': 'Alterado'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.no_disponible.refresh_from_db()
+        self.assertEqual(self.no_disponible.precio, 7500)
+        self.assertEqual(self.no_disponible.stock, 10)
+        self.assertTrue(self.no_disponible.disponible)
+        self.assertEqual(self.no_disponible.nombre, 'No disponible')
+
+        for campo in ('precio', 'stock'):
+            with self.subTest(campo=campo):
+                response = cliente.patch(url, {campo: -1}, format='json')
+                self.assertEqual(response.status_code, 400)
+
+    def test_producto_detalle_rechaza_put_y_delete(self):
+        cliente = self.cliente_con_token(self.admin)
+        url = reverse('api_producto_detalle', args=[self.disponible.pk])
+
+        self.assertEqual(cliente.put(url, {}, format='json').status_code, 405)
+        self.assertEqual(cliente.delete(url).status_code, 405)
+
+
 class JwtTokenTest(TestCase):
     def test_usuario_admin_puede_obtener_y_refrescar_tokens(self):
         usuario = get_user_model().objects.create_superuser(

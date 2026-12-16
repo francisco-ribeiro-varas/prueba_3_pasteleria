@@ -50,6 +50,15 @@ class ProductoSerializer(serializers.ModelSerializer):
         return data
 
 
+class ProductoAdminUpdateSerializer(serializers.ModelSerializer):
+    precio = serializers.IntegerField(min_value=0)
+    stock = serializers.IntegerField(min_value=0)
+
+    class Meta:
+        model = Producto
+        fields = ('precio', 'stock', 'disponible')
+
+
 class EncargoSerializer(serializers.ModelSerializer):
     producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.all())
     cantidad = serializers.IntegerField(

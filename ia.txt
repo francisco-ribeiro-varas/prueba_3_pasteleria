@@ -18,3 +18,4 @@
 19 commit: no se ocupo IA 
 20 commit: se ocupo IA para guiarme como agregar endpoints privados, GET para listar y para ver detalle de encargos propios
 21 commit: no se ocupo IA
+22 commit: no se ocupo IA

@@ -1,12 +1,22 @@
 from django.db import transaction
 from django.db.models import F
 from rest_framework import serializers, status
-from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveAPIView
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.generics import (
+    ListAPIView,
+    ListCreateAPIView,
+    RetrieveAPIView,
+    RetrieveUpdateAPIView,
+)
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Encargo, Linea, Producto
-from .serializers import EncargoSerializer, LineaSerializer, ProductoSerializer
+from .serializers import (
+    EncargoSerializer,
+    LineaSerializer,
+    ProductoAdminUpdateSerializer,
+    ProductoSerializer,
+)
 
 
 class LineaListAPIView(ListAPIView):
@@ -37,12 +47,25 @@ class ProductoListAPIView(ListAPIView):
         return queryset
 
 
-class ProductoDetailAPIView(RetrieveAPIView):
-    queryset = Producto.objects.filter(disponible=True).select_related('linea')
+class ProductoDetailAPIView(RetrieveUpdateAPIView):
     serializer_class = ProductoSerializer
-    permission_classes = (AllowAny,)
-    authentication_classes = ()
-    http_method_names = ('get', 'head', 'options')
+    http_method_names = ('get', 'patch', 'head', 'options')
+
+    def get_permissions(self):
+        if self.request.method == 'PATCH':
+            return (IsAdminUser(),)
+        return (AllowAny(),)
+
+    def get_serializer_class(self):
+        if self.request.method == 'PATCH':
+            return ProductoAdminUpdateSerializer
+        return ProductoSerializer
+
+    def get_queryset(self):
+        queryset = Producto.objects.select_related('linea')
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(disponible=True)
 
 
 class EncargoListAPIView(ListCreateAPIView):
