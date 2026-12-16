@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .models import Encargo, Linea, Producto
 
@@ -591,6 +592,137 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Solo quedan 2 unidades disponibles')
         self.assertEqual(producto.stock, 2)
         self.assertEqual(Encargo.objects.count(), 0)
+
+
+class ApiEncargosPrivadaTest(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.admin = user_model.objects.create_superuser(
+            username='admin',
+            email='admin@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+        self.otro_usuario = user_model.objects.create_user(
+            username='otro_usuario',
+            email='otro@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+        linea = Linea.objects.create(nombre='Tortas API privadas')
+        self.producto = Producto.objects.create(
+            linea=linea,
+            nombre='Torta privada',
+            descripcion='Producto para probar encargos privados',
+            precio=15990,
+            porciones=8,
+            apto_celiacos=False,
+            imagen='productos/torta-privada.png',
+            stock=5,
+        )
+        self.encargo_anterior = Encargo.objects.create(
+            producto=self.producto,
+            usuario=self.admin,
+            nombre_cliente='Admin',
+            correo=self.admin.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=2,
+        )
+        self.encargo_reciente = Encargo.objects.create(
+            producto=self.producto,
+            usuario=self.admin,
+            nombre_cliente='Admin',
+            correo=self.admin.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=1,
+        )
+        self.encargo_ajeno = Encargo.objects.create(
+            producto=self.producto,
+            usuario=self.otro_usuario,
+            nombre_cliente='Otro usuario',
+            correo=self.otro_usuario.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=3,
+        )
+        Encargo.objects.filter(pk=self.encargo_anterior.pk).update(
+            fecha_creacion=timezone.now() - timedelta(days=1),
+        )
+        Encargo.objects.filter(pk=self.encargo_reciente.pk).update(
+            fecha_creacion=timezone.now(),
+        )
+
+        self.api_client = APIClient()
+        token_response = self.api_client.post(
+            reverse('token_obtain_pair'),
+            {'username': self.admin.username, 'password': 'S4f!Qw9$zK2p'},
+            format='json',
+        )
+        self.assertEqual(token_response.status_code, 200)
+        self.access_token = token_response.data['access']
+
+    def autenticar_admin(self, cliente=None):
+        cliente = cliente or APIClient()
+        cliente.credentials(HTTP_AUTHORIZATION=f'Bearer {self.access_token}')
+        return cliente
+
+    def test_api_encargos_sin_token_o_con_token_vencido_responde_401(self):
+        response = self.api_client.get(reverse('api_encargos'))
+        self.assertEqual(response.status_code, 401)
+
+        token_vencido = AccessToken.for_user(self.admin)
+        token_vencido.set_exp(from_time=timezone.now(), lifetime=timedelta(seconds=-1))
+        response = APIClient().get(
+            reverse('api_encargos'),
+            HTTP_AUTHORIZATION=f'Bearer {token_vencido}',
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_api_encargos_lista_solo_los_del_token_en_orden_reciente(self):
+        cliente = self.autenticar_admin()
+
+        response = cliente.get(reverse('api_encargos'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item['id'] for item in response.data],
+            [self.encargo_reciente.pk, self.encargo_anterior.pk],
+        )
+        self.assertEqual(
+            set(response.data[0]),
+            {'id', 'codigo', 'producto', 'cantidad', 'fecha_retiro', 'total', 'fecha_creacion'},
+        )
+        self.assertEqual(response.data[0]['producto'], 'Torta privada')
+        self.assertEqual(response.data[0]['total'], 15990)
+        self.assertEqual(response.data[1]['total'], 31980)
+        self.assertNotIn(self.encargo_ajeno.pk, [item['id'] for item in response.data])
+
+    def test_api_encargo_detalle_es_propietario_y_devuelve_404_para_ajenos(self):
+        cliente = self.autenticar_admin()
+
+        response = cliente.get(
+            reverse('api_encargo_detalle', args=[self.encargo_reciente.pk]),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['codigo'], str(self.encargo_reciente.codigo))
+
+        response = cliente.get(
+            reverse('api_encargo_detalle', args=[self.encargo_ajeno.pk]),
+        )
+        self.assertEqual(response.status_code, 404)
+
+        response = cliente.get(reverse('api_encargo_detalle', args=[99999]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_api_encargos_rechaza_metodos_de_escritura(self):
+        cliente = self.autenticar_admin()
+        urls = (
+            reverse('api_encargos'),
+            reverse('api_encargo_detalle', args=[self.encargo_reciente.pk]),
+        )
+
+        for url in urls:
+            for metodo in ('put', 'patch', 'delete'):
+                with self.subTest(url=url, metodo=metodo):
+                    response = getattr(cliente, metodo)(url, {}, format='json')
+                    self.assertEqual(response.status_code, 405)
 
 
 class JwtTokenTest(TestCase):

@@ -1,8 +1,8 @@
 from rest_framework.generics import ListAPIView, RetrieveAPIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 
-from .models import Linea, Producto
-from .serializers import LineaSerializer, ProductoSerializer
+from .models import Encargo, Linea, Producto
+from .serializers import EncargoSerializer, LineaSerializer, ProductoSerializer
 
 
 class LineaListAPIView(ListAPIView):
@@ -39,3 +39,29 @@ class ProductoDetailAPIView(RetrieveAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
     http_method_names = ('get', 'head', 'options')
+
+
+class EncargoListAPIView(ListAPIView):
+    serializer_class = EncargoSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ('get', 'head', 'options')
+
+    def get_queryset(self):
+        return (
+            Encargo.objects.filter(usuario=self.request.user)
+            .select_related('producto')
+            .order_by('-fecha_creacion')
+        )
+
+
+class EncargoDetailAPIView(RetrieveAPIView):
+    serializer_class = EncargoSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ('get', 'head', 'options')
+
+    def get_queryset(self):
+        return (
+            Encargo.objects.filter(usuario=self.request.user)
+            .select_related('producto')
+            .order_by('-fecha_creacion')
+        )

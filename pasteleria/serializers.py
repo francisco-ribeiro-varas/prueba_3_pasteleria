@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Linea, Producto
+from .models import Encargo, Linea, Producto
 
 
 class LineaSerializer(serializers.ModelSerializer):
@@ -47,3 +47,23 @@ class ProductoSerializer(serializers.ModelSerializer):
         if not instance.imagen_2:
             data.pop('imagen_2')
         return data
+
+
+class EncargoSerializer(serializers.ModelSerializer):
+    producto = serializers.CharField(source='producto.nombre', read_only=True)
+    total = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Encargo
+        fields = (
+            'id',
+            'codigo',
+            'producto',
+            'cantidad',
+            'fecha_retiro',
+            'total',
+            'fecha_creacion',
+        )
+
+    def get_total(self, obj):
+        return obj.producto.precio * obj.cantidad

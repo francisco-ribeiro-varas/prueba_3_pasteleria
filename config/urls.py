@@ -27,6 +27,12 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/encargos/', api_views.EncargoListAPIView.as_view(), name='api_encargos'),
+    path(
+        'api/encargos/<int:pk>/',
+        api_views.EncargoDetailAPIView.as_view(),
+        name='api_encargo_detalle',
+    ),
     path('api/lineas/', api_views.LineaListAPIView.as_view(), name='api_lineas'),
     path('api/productos/', api_views.ProductoListAPIView.as_view(), name='api_productos'),
     path(
