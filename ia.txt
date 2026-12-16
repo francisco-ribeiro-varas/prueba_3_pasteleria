@@ -9,3 +9,4 @@
 9 commit: se ocupo IA para que me dijera como se ajustaban los modelos u sobre el encargo en cascada
 11 commit: no se ocupo IA
 12 commit: no se ocupo IA 
+13 commit: se ocupo IA para ayudar a recordar como se hace un registro de cuentas y sobre la validacion de contraseñas

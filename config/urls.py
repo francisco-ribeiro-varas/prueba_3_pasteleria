@@ -15,6 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.contrib.auth import views as auth_views
 from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import path
@@ -24,6 +25,20 @@ from pasteleria import views
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', views.inicio, name='inicio'),
+    path('registro/', views.registro, name='registro'),
+    path(
+        'iniciar-sesion/',
+        auth_views.LoginView.as_view(
+            template_name='iniciar_sesion.html',
+            next_page='inicio',
+        ),
+        name='iniciar_sesion',
+    ),
+    path(
+        'cerrar-sesion/',
+        auth_views.LogoutView.as_view(next_page='inicio'),
+        name='cerrar_sesion',
+    ),
     path('productos/<int:pk>/', views.detalle_producto, name='detalle_producto'),
     path('pedidos/<int:pedido_id>/confirmacion/', views.pedido_confirmado, name='pedido_confirmado'),
 ]

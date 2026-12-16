@@ -30,6 +30,17 @@
         }
         .brand { color: var(--pink); font-size: 1.3rem; font-weight: bold; text-decoration: none; }
         nav a { margin-left: 1.25rem; color: var(--ink); text-decoration: none; }
+        nav .account-link, nav .account-logout {
+            display: inline-block;
+            padding: 0.6rem 0.9rem;
+            border: 1px solid var(--pink);
+            border-radius: 999px;
+            color: var(--pink);
+            font: bold 0.9rem Arial, sans-serif;
+        }
+        nav .account-link.primary { background: var(--pink); color: white; }
+        nav .account-logout { background: white; cursor: pointer; }
+        nav .logout-form { display: inline-block; margin-left: 1.25rem; }
         .hero {
             display: grid;
             grid-template-columns: 1.15fr 0.85fr;
@@ -90,6 +101,16 @@
             <a href="#productos">Productos</a>
             <a href="#especialidades">Especialidades</a>
             <a href="#contacto">Contacto</a>
+            {% if user.is_authenticated %}
+                <span>Hola, {{ user.first_name|default:user.username }}</span>
+                <form class="logout-form" method="post" action="{% url 'cerrar_sesion' %}">
+                    {% csrf_token %}
+                    <button class="account-logout" type="submit">Cerrar sesión</button>
+                </form>
+            {% else %}
+                <a class="account-link" href="{% url 'iniciar_sesion' %}">Iniciar sesión</a>
+                <a class="account-link primary" href="{% url 'registro' %}">Registrarse</a>
+            {% endif %}
         </nav>
     </header>
     <main>

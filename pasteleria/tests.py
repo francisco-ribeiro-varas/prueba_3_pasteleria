@@ -379,6 +379,80 @@ class PaginasTest(TestCase):
         self.assertEqual(Encargo.objects.count(), 0)
 
 
+class RegistroTest(TestCase):
+    def setUp(self):
+        self.datos_registro = {
+            'username': 'usuario_nuevo',
+            'first_name': 'Ana',
+            'email': 'ana@example.com',
+            'password1': 'S4f!Qw9$zK2p',
+            'password2': 'S4f!Qw9$zK2p',
+        }
+
+    def test_registro_muestra_error_si_el_correo_ya_existe_sin_distinguir_mayusculas(self):
+        get_user_model().objects.create_user(
+            username='usuario_existente',
+            email='Ana@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+
+        response = self.client.post(reverse('registro'), self.datos_registro)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Este correo electrónico ya está registrado.')
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_registro_rechaza_contrasena_debil(self):
+        datos = {**self.datos_registro, 'password1': '1234', 'password2': '1234'}
+
+        response = self.client.post(reverse('registro'), datos)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['formulario'].errors.get('password2'))
+        self.assertEqual(get_user_model().objects.count(), 0)
+
+    def test_registro_crea_usuario_e_inicia_sesion(self):
+        response = self.client.post(reverse('registro'), self.datos_registro)
+
+        self.assertRedirects(response, reverse('inicio'))
+        self.assertTrue(get_user_model().objects.filter(username='usuario_nuevo').exists())
+        response = self.client.get(reverse('inicio'))
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+        self.assertContains(response, 'Hola, Ana')
+        self.assertContains(response, 'Cerrar sesión')
+        self.assertNotContains(response, reverse('iniciar_sesion'))
+
+
+class InicioSesionTest(TestCase):
+    def test_pagina_inicial_muestra_enlaces_de_registro_e_inicio_de_sesion(self):
+        response = self.client.get(reverse('inicio'))
+
+        self.assertContains(response, reverse('registro'))
+        self.assertContains(response, reverse('iniciar_sesion'))
+
+    def test_inicio_sesion_autentica_usuario_y_redirige_al_inicio(self):
+        usuario = get_user_model().objects.create_user(
+            username='usuario_existente',
+            password='S4f!Qw9$zK2p',
+        )
+
+        response = self.client.post(
+            reverse('iniciar_sesion'),
+            {'username': usuario.username, 'password': 'S4f!Qw9$zK2p'},
+        )
+
+        self.assertRedirects(response, reverse('inicio'))
+        response = self.client.get(reverse('inicio'))
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+        self.assertContains(response, 'Hola, usuario_existente')
+        self.assertContains(response, 'Cerrar sesión')
+        self.assertNotContains(response, reverse('registro'))
+
+        self.client.post(reverse('cerrar_sesion'))
+        response = self.client.get(reverse('inicio'))
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+
 class ModelosTest(TestCase):
     def test_linea_no_permite_nombres_duplicados(self):
         Linea.objects.create(nombre='Tortas')

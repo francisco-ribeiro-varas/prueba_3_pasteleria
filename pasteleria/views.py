@@ -1,14 +1,25 @@
 from django.db import transaction
 from django.db.models import F
+from django.contrib.auth import login
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import EncargoForm
+from .forms import EncargoForm, RegistroForm
 from .models import Encargo, Producto
 
 
 def inicio(request):
     productos = Producto.objects.all()
     return render(request, 'inicio.html', {'productos': productos})
+
+
+def registro(request):
+    formulario = RegistroForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and formulario.is_valid():
+        usuario = formulario.save()
+        login(request, usuario)
+        return redirect('inicio')
+
+    return render(request, 'registro.html', {'formulario': formulario})
 
 
 def detalle_producto(request, pk):

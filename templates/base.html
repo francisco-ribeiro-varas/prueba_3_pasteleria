@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Pastelería Dulce Hogar{% endblock %}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 1.5rem; background: #fffaf3; color: #392b2c; font-family: Georgia, "Times New Roman", serif; }
+        main { max-width: 560px; margin: 2rem auto; padding: 2rem; border: 1px solid #f0dfd4; border-radius: 1rem; background: white; }
+        h1 { color: #c65e68; }
+        p, label { font: 1rem/1.6 Arial, sans-serif; }
+        form { display: grid; gap: 1rem; margin-top: 1.5rem; }
+        label { display: grid; gap: 0.4rem; }
+        input { width: 100%; padding: 0.75rem; border: 1px solid #d8c6bd; border-radius: 0.4rem; font: 1rem Arial, sans-serif; }
+        button, .back { display: inline-block; padding: 0.85rem 1.2rem; border: 0; border-radius: 999px; background: #c65e68; color: white; font: bold 1rem Arial, sans-serif; text-decoration: none; cursor: pointer; }
+        .errorlist { color: #a3212c; font: 0.9rem Arial, sans-serif; }
+        .back { margin-top: 1.5rem; }
+    </style>
+</head>
+<body>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>
