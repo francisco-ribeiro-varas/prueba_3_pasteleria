@@ -14,3 +14,4 @@
 15 commit: se ocupo IA para guiarme como se puede exigir inicio de sesion para encargtar pedidos y asosiarlos a la cuenta del cliente
 16 commit: no se ocupo IA
 17 commit: se ocupo IA para que dijiera como se instalaba una API publica al proyecto
+18 commit: se ocupo IA para dijiera como se agrega filtros y busquedas en Api de productos

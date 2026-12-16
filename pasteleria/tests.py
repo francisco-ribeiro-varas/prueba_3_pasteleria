@@ -643,6 +643,41 @@ class ApiPublicaTest(TestCase):
         self.assertTrue(resultados[agotado.pk]['agotado'])
         self.assertNotIn('imagen_2', resultados[agotado.pk])
 
+    def test_api_productos_filtra_por_linea_busqueda_y_combinacion(self):
+        linea_brownies = Linea.objects.create(nombre='Brownies')
+        torta_frutilla = self.crear_producto(nombre='Torta de frutilla')
+        torta_chocolate = self.crear_producto(
+            nombre='Torta de chocolate',
+            linea=linea_brownies,
+        )
+        brownie = self.crear_producto(nombre='Brownie de nuez', linea=linea_brownies)
+        self.crear_producto(
+            nombre='Torta no disponible',
+            linea=linea_brownies,
+            disponible=False,
+        )
+        url = reverse('api_productos')
+
+        por_linea = self.client.get(url, {'linea': linea_brownies.pk})
+        por_busqueda = self.client.get(url, {'buscar': 'torta'})
+        combinado = self.client.get(
+            url,
+            {'linea': linea_brownies.pk, 'buscar': 'torta'},
+        )
+
+        self.assertEqual(
+            {producto['id'] for producto in por_linea.json()},
+            {torta_chocolate.pk, brownie.pk},
+        )
+        self.assertEqual(
+            {producto['id'] for producto in por_busqueda.json()},
+            {torta_frutilla.pk, torta_chocolate.pk},
+        )
+        self.assertEqual(
+            [producto['id'] for producto in combinado.json()],
+            [torta_chocolate.pk],
+        )
+
     def test_api_detalle_devuelve_producto_disponible_y_oculta_no_disponibles(self):
         producto = self.crear_producto()
         no_disponible = self.crear_producto(nombre='No disponible', disponible=False)

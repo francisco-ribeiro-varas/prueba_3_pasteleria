@@ -20,6 +20,18 @@ class ProductoListAPIView(ListAPIView):
     authentication_classes = ()
     http_method_names = ('get', 'head', 'options')
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        linea = self.request.query_params.get('linea')
+        buscar = self.request.query_params.get('buscar')
+
+        if linea:
+            queryset = queryset.filter(linea_id=linea)
+        if buscar:
+            queryset = queryset.filter(nombre__icontains=buscar)
+
+        return queryset
+
 
 class ProductoDetailAPIView(RetrieveAPIView):
     queryset = Producto.objects.filter(disponible=True).select_related('linea')
