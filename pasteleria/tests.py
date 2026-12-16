@@ -9,6 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
+from rest_framework.test import APIClient
 
 from .models import Encargo, Linea, Producto
 
@@ -590,6 +591,34 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Solo quedan 2 unidades disponibles')
         self.assertEqual(producto.stock, 2)
         self.assertEqual(Encargo.objects.count(), 0)
+
+
+class JwtTokenTest(TestCase):
+    def test_usuario_admin_puede_obtener_y_refrescar_tokens(self):
+        usuario = get_user_model().objects.create_superuser(
+            username='admin',
+            email='admin@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+        cliente_api = APIClient()
+
+        response = cliente_api.post(
+            reverse('token_obtain_pair'),
+            {'username': usuario.username, 'password': 'S4f!Qw9$zK2p'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), {'access', 'refresh'})
+
+        response = cliente_api.post(
+            reverse('token_refresh'),
+            {'refresh': response.data['refresh']},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('access', response.data)
 
 
 class ApiPublicaTest(TestCase):
