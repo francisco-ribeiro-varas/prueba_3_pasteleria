@@ -103,6 +103,7 @@
             <a href="#contacto">Contacto</a>
             {% if user.is_authenticated %}
                 <span>Hola, {{ user.first_name|default:user.username }}</span>
+                <a href="{% url 'mis_encargos' %}">Mis encargos</a>
                 <form class="logout-form" method="post" action="{% url 'logout' %}">
                     {% csrf_token %}
                     <button class="account-logout" type="submit">Cerrar sesión</button>

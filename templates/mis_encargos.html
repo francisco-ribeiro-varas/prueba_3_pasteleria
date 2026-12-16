@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Mis encargos | Pastelería Dulce Hogar{% endblock %}
+
+{% block content %}
+    <h1>Mis encargos</h1>
+    {% if encargos %}
+        <div class="orders">
+            {% for encargo in encargos %}
+                <article class="order">
+                    <h2>{{ encargo.codigo_legible }}</h2>
+                    <dl>
+                        <div>
+                            <dt>Producto</dt>
+                            <dd>{{ encargo.producto.nombre }}</dd>
+                        </div>
+                        <div>
+                            <dt>Cantidad</dt>
+                            <dd>{{ encargo.cantidad }} unidad(es)</dd>
+                        </div>
+                        <div>
+                            <dt>Fecha de retiro</dt>
+                            <dd>{{ encargo.fecha_retiro }}</dd>
+                        </div>
+                        <div>
+                            <dt>Total</dt>
+                            <dd>{{ encargo.total_formateado }}</dd>
+                        </div>
+                    </dl>
+                    <a href="{% url 'comprobante' encargo.codigo %}">Ver comprobante</a>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p>Aún no tienes encargos registrados.</p>
+        <a class="back" href="{% url 'inicio' %}">Ver productos</a>
+    {% endif %}
+    <style>
+        .orders { display: grid; gap: 1rem; }
+        .order { padding: 1rem; border: 1px solid #f0dfd4; border-radius: 0.75rem; }
+        .order h2 { color: #c65e68; font-size: 1.15rem; }
+        .order dl { display: grid; gap: 0.5rem; }
+        .order dl div { display: flex; justify-content: space-between; gap: 1rem; }
+        .order dt { color: #715e5c; }
+        .order dd { margin: 0; text-align: right; }
+        .order a { color: #9c3e4a; font: bold 0.95rem Arial, sans-serif; }
+    </style>
+{% endblock %}

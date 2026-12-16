@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import F
@@ -6,6 +7,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import EncargoForm, RegistroForm
 from .models import Encargo, Producto
+
+
+def formato_clp(valor):
+    return f'$ {valor:,} CLP'.replace(',', '.')
 
 
 def inicio(request):
@@ -55,7 +60,7 @@ def detalle_producto(request, pk):
                     encargo.nombre_cliente = request.user.first_name or request.user.username
                     encargo.correo = request.user.email
                     encargo.save()
-                    return redirect('pedido_confirmado', pedido_id=encargo.pk)
+                    return redirect('comprobante', codigo=encargo.codigo)
 
                 try:
                     producto.refresh_from_db()
@@ -85,8 +90,18 @@ def detalle_producto(request, pk):
     )
 
 
-def pedido_confirmado(request, pedido_id):
-    encargo = get_object_or_404(Encargo, pk=pedido_id)
+@login_required
+def mis_encargos(request):
+    encargos = request.user.encargos.select_related('producto').order_by('-fecha_creacion')
+    for encargo in encargos:
+        encargo.total_formateado = formato_clp(encargo.producto.precio * encargo.cantidad)
+
+    return render(request, 'mis_encargos.html', {'encargos': encargos})
+
+
+@login_required
+def comprobante(request, codigo):
+    encargo = get_object_or_404(Encargo, codigo=codigo, usuario=request.user)
     return render(request, 'pedido_confirmado.html', {'encargo': encargo})
 
 

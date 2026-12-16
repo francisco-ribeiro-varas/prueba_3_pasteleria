@@ -43,6 +43,17 @@ class PaginasTest(TestCase):
         Image.new('RGB', (1, 1), color='white').save(imagen_buffer, format='PNG')
         return SimpleUploadedFile(nombre, imagen_buffer.getvalue(), content_type='image/png')
 
+    def iniciar_sesion_admin(self, usuario):
+        response = self.client.post(
+            '/admin/login/',
+            {
+                'username': usuario.username,
+                'password': 'clave-de-prueba',
+                'next': '/admin/',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
     def test_pagina_inicial(self):
         response = self.client.get('/')
 
@@ -149,7 +160,7 @@ class PaginasTest(TestCase):
             email='admin@example.com',
             password='clave-de-prueba',
         )
-        self.client.force_login(usuario)
+        self.iniciar_sesion_admin(usuario)
 
         response = self.client.get('/admin/pasteleria/producto/')
 
@@ -170,7 +181,7 @@ class PaginasTest(TestCase):
             email='admin@example.com',
             password='clave-de-prueba',
         )
-        self.client.force_login(administrador)
+        self.iniciar_sesion_admin(administrador)
 
         response = self.client.get(reverse('admin:pasteleria_encargo_changelist'))
 
@@ -183,7 +194,7 @@ class PaginasTest(TestCase):
             email='admin@example.com',
             password='clave-de-prueba',
         )
-        self.client.force_login(usuario)
+        self.iniciar_sesion_admin(usuario)
 
         response = self.client.get(reverse('admin:pasteleria_producto_add'))
         self.assertContains(response, 'name="imagen"')
@@ -216,7 +227,7 @@ class PaginasTest(TestCase):
             email='admin@example.com',
             password='clave-de-prueba',
         )
-        self.client.force_login(usuario)
+        self.iniciar_sesion_admin(usuario)
         imagen_buffer = BytesIO()
         Image.new('RGB', (1, 1), color='white').save(imagen_buffer, format='PNG')
         imagen_png = imagen_buffer.getvalue()
@@ -324,7 +335,7 @@ class PaginasTest(TestCase):
         self.assertEqual(encargo.usuario, self.usuario)
         self.assertEqual(encargo.nombre_cliente, 'Ana')
         self.assertEqual(encargo.correo, 'ana@example.com')
-        self.assertRedirects(response, reverse('pedido_confirmado', args=[encargo.pk]))
+        self.assertRedirects(response, reverse('comprobante', args=[encargo.codigo]))
         url_confirmacion = response.url
         producto.refresh_from_db()
         self.assertEqual(producto.stock, 0)
@@ -345,6 +356,98 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Torta de chocolate')
         self.assertContains(response, '2 unidad(es)')
         self.assertEqual(producto.encargos.count(), 1)
+
+    def test_historial_muestra_solo_encargos_del_usuario_ordenados_y_con_total(self):
+        anterior = self.crear_producto(nombre='Torta anterior', precio=15990, stock=5)
+        reciente = self.crear_producto(nombre='Torta reciente', precio=8500, stock=5)
+        usuario_ajeno = get_user_model().objects.create_user(
+            username='otro_cliente',
+            email='otro@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+        encargo_anterior = Encargo.objects.create(
+            producto=anterior,
+            usuario=self.usuario,
+            nombre_cliente=self.usuario.first_name,
+            correo=self.usuario.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=2,
+        )
+        encargo_reciente = Encargo.objects.create(
+            producto=reciente,
+            usuario=self.usuario,
+            nombre_cliente=self.usuario.first_name,
+            correo=self.usuario.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=1,
+        )
+        encargo_ajeno = Encargo.objects.create(
+            producto=reciente,
+            usuario=usuario_ajeno,
+            nombre_cliente=usuario_ajeno.username,
+            correo=usuario_ajeno.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=3,
+        )
+        Encargo.objects.filter(pk=encargo_anterior.pk).update(
+            fecha_creacion=timezone.now() - timedelta(days=1),
+        )
+        Encargo.objects.filter(pk=encargo_reciente.pk).update(fecha_creacion=timezone.now())
+        self.client.force_login(self.usuario)
+
+        response = self.client.get(reverse('mis_encargos'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [encargo.pk for encargo in response.context['encargos']],
+            [encargo_reciente.pk, encargo_anterior.pk],
+        )
+        self.assertContains(response, reverse('mis_encargos'))
+        self.assertContains(response, f'ENC-{encargo_reciente.pk:06d}')
+        self.assertContains(response, '$ 8.500 CLP')
+        self.assertContains(response, '$ 31.980 CLP')
+        self.assertNotContains(response, f'ENC-{encargo_ajeno.pk:06d}')
+
+    def test_historial_requiere_sesion(self):
+        response = self.client.get(reverse('mis_encargos'))
+
+        self.assertRedirects(
+            response,
+            f'{reverse("login")}?next={reverse("mis_encargos")}',
+            fetch_redirect_response=False,
+        )
+
+    def test_comprobante_requiere_sesion_y_pertenecer_al_usuario(self):
+        producto = self.crear_producto(stock=1)
+        encargo = Encargo.objects.create(
+            producto=producto,
+            usuario=self.usuario,
+            nombre_cliente=self.usuario.first_name,
+            correo=self.usuario.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=1,
+        )
+        usuario_ajeno = get_user_model().objects.create_user(
+            username='otro_cliente',
+            password='S4f!Qw9$zK2p',
+        )
+        url_comprobante = reverse('comprobante', args=[encargo.codigo])
+
+        response = self.client.get(url_comprobante)
+        self.assertRedirects(
+            response,
+            f'{reverse("login")}?next={url_comprobante}',
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(usuario_ajeno)
+        response = self.client.get(url_comprobante)
+        self.assertEqual(response.status_code, 404)
+
+        self.client.force_login(self.usuario)
+        response = self.client.get(url_comprobante)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'ENC-{encargo.pk:06d}')
 
     def test_compra_no_permite_cantidad_cero(self):
         producto = self.crear_producto(
@@ -573,6 +676,52 @@ class InicioSesionTest(TestCase):
 
         response = self.client.post(reverse('logout'))
         self.assertRedirects(response, reverse('inicio'))
+        response = self.client.get(reverse('inicio'))
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+
+class SesionesAdminTest(TestCase):
+    def setUp(self):
+        self.administrador = get_user_model().objects.create_superuser(
+            username='administrador',
+            email='admin@example.com',
+            password='S4f!Qw9$zK2p',
+        )
+
+    def test_sesion_de_tienda_no_autentica_en_admin(self):
+        response = self.client.post(
+            reverse('login'),
+            {'username': self.administrador.username, 'password': 'S4f!Qw9$zK2p'},
+        )
+        self.assertRedirects(response, reverse('inicio'))
+        self.assertIn('sessionid', self.client.cookies)
+        self.assertNotIn('admin_sessionid', self.client.cookies)
+
+        response = self.client.get('/admin/')
+        self.assertRedirects(
+            response,
+            '/admin/login/?next=/admin/',
+            fetch_redirect_response=False,
+        )
+        response = self.client.get(reverse('inicio'))
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+
+    def test_sesion_de_admin_no_autentica_en_tienda(self):
+        response = self.client.post(
+            '/admin/login/',
+            {
+                'username': self.administrador.username,
+                'password': 'S4f!Qw9$zK2p',
+                'next': '/admin/',
+            },
+        )
+
+        self.assertRedirects(response, '/admin/')
+        self.assertIn('admin_sessionid', self.client.cookies)
+        self.assertNotIn('sessionid', self.client.cookies)
+        response = self.client.get('/admin/')
+        self.assertEqual(response.status_code, 200)
+
         response = self.client.get(reverse('inicio'))
         self.assertFalse(response.wsgi_request.user.is_authenticated)
 

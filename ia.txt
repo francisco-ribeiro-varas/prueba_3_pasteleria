@@ -12,3 +12,4 @@
 13 commit: se ocupo IA para ayudar a recordar como se hace un registro de cuentas y sobre la validacion de contraseñas
 14 commit: no se ocupo IA
 15 commit: se ocupo IA para guiarme como se puede exigir inicio de sesion para encargtar pedidos y asosiarlos a la cuenta del cliente
+16 commit: no se ocupo IA

@@ -37,7 +37,8 @@ urlpatterns = [
         name='logout',
     ),
     path('productos/<int:pk>/', views.detalle_producto, name='detalle_producto'),
-    path('pedidos/<int:pedido_id>/confirmacion/', views.pedido_confirmado, name='pedido_confirmado'),
+    path('mis-encargos/', views.mis_encargos, name='mis_encargos'),
+    path('comprobante/<str:codigo>/', views.comprobante, name='comprobante'),
 ]
 
 if settings.DEBUG:
