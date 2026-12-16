@@ -17,4 +17,4 @@
 18 commit: se ocupo IA para dijiera como se agrega filtros y busquedas en Api de productos
 19 commit: no se ocupo IA 
 20 commit: se ocupo IA para guiarme como agregar endpoints privados, GET para listar y para ver detalle de encargos propios
- 
+21 commit: no se ocupo IA

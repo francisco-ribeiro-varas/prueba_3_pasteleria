@@ -1,5 +1,9 @@
-from rest_framework.generics import ListAPIView, RetrieveAPIView
+from django.db import transaction
+from django.db.models import F
+from rest_framework import serializers, status
+from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
 
 from .models import Encargo, Linea, Producto
 from .serializers import EncargoSerializer, LineaSerializer, ProductoSerializer
@@ -41,10 +45,10 @@ class ProductoDetailAPIView(RetrieveAPIView):
     http_method_names = ('get', 'head', 'options')
 
 
-class EncargoListAPIView(ListAPIView):
+class EncargoListAPIView(ListCreateAPIView):
     serializer_class = EncargoSerializer
     permission_classes = [IsAuthenticated]
-    http_method_names = ('get', 'head', 'options')
+    http_method_names = ('get', 'post', 'head', 'options')
 
     def get_queryset(self):
         return (
@@ -53,6 +57,45 @@ class EncargoListAPIView(ListAPIView):
             .order_by('-fecha_creacion')
         )
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        producto = serializer.validated_data['producto']
+        cantidad = serializer.validated_data['cantidad']
+
+        with transaction.atomic():
+            stock_descontado = Producto.objects.filter(
+                pk=producto.pk,
+                disponible=True,
+                stock__gte=cantidad,
+            ).update(stock=F('stock') - cantidad)
+
+            if not stock_descontado:
+                try:
+                    producto.refresh_from_db(fields=('disponible', 'stock'))
+                except Producto.DoesNotExist:
+                    raise serializers.ValidationError({
+                        'producto': 'El producto ya no está disponible.',
+                    })
+                if not producto.disponible:
+                    raise serializers.ValidationError({
+                        'producto': 'El producto no está disponible.',
+                    })
+                if producto.stock == 0:
+                    raise serializers.ValidationError({
+                        'producto': 'El producto está agotado.',
+                    })
+                raise serializers.ValidationError({
+                    'cantidad': f'Solo quedan {producto.stock} unidades disponibles.',
+                })
+
+            serializer.save()
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=self.get_success_headers(serializer.data),
+        )
 
 class EncargoDetailAPIView(RetrieveAPIView):
     serializer_class = EncargoSerializer

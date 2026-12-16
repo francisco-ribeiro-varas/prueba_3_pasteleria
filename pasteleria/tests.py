@@ -663,8 +663,29 @@ class ApiEncargosPrivadaTest(TestCase):
         cliente.credentials(HTTP_AUTHORIZATION=f'Bearer {self.access_token}')
         return cliente
 
+    def post_encargo(self, cliente=None, **datos):
+        cliente = self.autenticar_admin(cliente)
+        payload = {
+            'producto': self.producto.pk,
+            'fecha_retiro': timezone.localdate().isoformat(),
+            'cantidad': 1,
+        }
+        payload.update(datos)
+        return cliente.post(reverse('api_encargos'), payload, format='json')
+
     def test_api_encargos_sin_token_o_con_token_vencido_responde_401(self):
         response = self.api_client.get(reverse('api_encargos'))
+        self.assertEqual(response.status_code, 401)
+
+        response = self.api_client.post(
+            reverse('api_encargos'),
+            {
+                'producto': self.producto.pk,
+                'fecha_retiro': timezone.localdate().isoformat(),
+                'cantidad': 1,
+            },
+            format='json',
+        )
         self.assertEqual(response.status_code, 401)
 
         token_vencido = AccessToken.for_user(self.admin)
@@ -693,6 +714,69 @@ class ApiEncargosPrivadaTest(TestCase):
         self.assertEqual(response.data[0]['total'], 15990)
         self.assertEqual(response.data[1]['total'], 31980)
         self.assertNotIn(self.encargo_ajeno.pk, [item['id'] for item in response.data])
+
+    def test_api_post_crea_encargo_del_usuario_y_descuenta_stock(self):
+        response = self.post_encargo(
+            cantidad=1,
+            usuario=self.otro_usuario.pk,
+            nombre_cliente='Nombre manipulado',
+            correo='manipulado@example.com',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['producto'], self.producto.nombre)
+        self.assertEqual(response.data['total'], self.producto.precio)
+        self.assertNotIn('usuario', response.data)
+
+        encargo = Encargo.objects.get(codigo=response.data['codigo'])
+        self.assertEqual(encargo.usuario, self.admin)
+        self.assertEqual(encargo.nombre_cliente, self.admin.username)
+        self.assertEqual(encargo.correo, self.admin.email)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 4)
+
+    def test_api_post_rechaza_validaciones_sin_descontar_stock(self):
+        agotado = Producto.objects.create(
+            linea=self.producto.linea,
+            nombre='Agotado',
+            descripcion='Sin stock',
+            precio=5000,
+            porciones=4,
+            apto_celiacos=False,
+            imagen='productos/agotado.png',
+            stock=0,
+        )
+        no_disponible = Producto.objects.create(
+            linea=self.producto.linea,
+            nombre='No disponible',
+            descripcion='No disponible',
+            precio=5000,
+            porciones=4,
+            apto_celiacos=False,
+            imagen='productos/no-disponible.png',
+            stock=2,
+            disponible=False,
+        )
+        cliente = self.autenticar_admin()
+        casos = (
+            ({'cantidad': 0}, 'cantidad'),
+            ({'cantidad': 4}, 'cantidad'),
+            ({'cantidad': 6}, 'cantidad'),
+            ({
+                'fecha_retiro': (timezone.localdate() - timedelta(days=1)).isoformat(),
+            }, 'fecha_retiro'),
+            ({'producto': agotado.pk}, 'producto'),
+            ({'producto': no_disponible.pk}, 'producto'),
+        )
+
+        for datos, campo_error in casos:
+            with self.subTest(datos=datos):
+                response = self.post_encargo(cliente, **datos)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(campo_error, response.data)
+
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 5)
 
     def test_api_encargo_detalle_es_propietario_y_devuelve_404_para_ajenos(self):
         cliente = self.autenticar_admin()

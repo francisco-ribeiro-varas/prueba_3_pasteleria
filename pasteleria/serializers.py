@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Encargo, Linea, Producto
@@ -50,7 +51,19 @@ class ProductoSerializer(serializers.ModelSerializer):
 
 
 class EncargoSerializer(serializers.ModelSerializer):
-    producto = serializers.CharField(source='producto.nombre', read_only=True)
+    producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.all())
+    cantidad = serializers.IntegerField(
+        min_value=1,
+        max_value=3,
+        error_messages={
+            'min_value': 'La cantidad debe ser al menos 1 unidad.',
+            'max_value': 'La cantidad no puede superar 3 unidades.',
+            'invalid': 'Ingresa una cantidad válida.',
+        },
+    )
+    fecha_retiro = serializers.DateField(
+        error_messages={'invalid': 'Ingresa una fecha de retiro válida.'},
+    )
     total = serializers.SerializerMethodField()
 
     class Meta:
@@ -64,6 +77,44 @@ class EncargoSerializer(serializers.ModelSerializer):
             'total',
             'fecha_creacion',
         )
+        read_only_fields = ('id', 'codigo', 'total', 'fecha_creacion')
 
     def get_total(self, obj):
         return obj.producto.precio * obj.cantidad
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['producto'] = instance.producto.nombre
+        return data
+
+    def validate_fecha_retiro(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError(
+                'La fecha de retiro no puede ser anterior a hoy.',
+            )
+        return value
+
+    def validate_producto(self, producto):
+        if not producto.disponible:
+            raise serializers.ValidationError('El producto no está disponible.')
+        if producto.stock == 0:
+            raise serializers.ValidationError('El producto está agotado.')
+        return producto
+
+    def validate(self, attrs):
+        producto = attrs['producto']
+        cantidad = attrs['cantidad']
+        if cantidad > producto.stock:
+            raise serializers.ValidationError({
+                'cantidad': f'Solo quedan {producto.stock} unidades disponibles.',
+            })
+        return attrs
+
+    def create(self, validated_data):
+        usuario = self.context['request'].user
+        validated_data.update(
+            usuario=usuario,
+            nombre_cliente=usuario.first_name or usuario.username,
+            correo=usuario.email,
+        )
+        return super().create(validated_data)
