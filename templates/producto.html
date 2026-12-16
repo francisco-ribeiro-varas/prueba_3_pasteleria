@@ -39,6 +39,7 @@
         {% if producto.stock == 0 %}
             <p>Agotado por hoy</p>
         {% else %}
+            <p>Usaremos el nombre y correo de tu cuenta para este encargo.</p>
             <form method="post">
                 {% csrf_token %}
                 {{ formulario.non_field_errors }}

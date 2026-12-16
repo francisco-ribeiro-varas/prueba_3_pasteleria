@@ -1,3 +1,4 @@
+from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import F
 from django.contrib.auth import login
@@ -24,6 +25,9 @@ def registro(request):
 
 def detalle_producto(request, pk):
     producto = get_object_or_404(Producto, pk=pk, disponible=True)
+    if request.method == 'POST' and not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+
     if producto.stock == 0:
         return render(
             request,
@@ -32,7 +36,7 @@ def detalle_producto(request, pk):
         )
 
     formulario = EncargoForm(request.POST if request.method == 'POST' else None)
-    formulario.fields['cantidad'].widget.attrs['max'] = producto.stock
+    formulario.fields['cantidad'].widget.attrs['max'] = min(3, producto.stock)
 
     if request.method == 'POST':
         if formulario.is_valid():
@@ -47,6 +51,9 @@ def detalle_producto(request, pk):
                 if stock_descontado:
                     encargo = formulario.save(commit=False)
                     encargo.producto = producto
+                    encargo.usuario = request.user
+                    encargo.nombre_cliente = request.user.first_name or request.user.username
+                    encargo.correo = request.user.email
                     encargo.save()
                     return redirect('pedido_confirmado', pedido_id=encargo.pk)
 
@@ -69,7 +76,7 @@ def detalle_producto(request, pk):
                 'cantidad',
                 f'Solo quedan {producto.stock} unidades disponibles.',
             )
-            formulario.fields['cantidad'].widget.attrs['max'] = producto.stock
+            formulario.fields['cantidad'].widget.attrs['max'] = min(3, producto.stock)
 
     return render(
         request,

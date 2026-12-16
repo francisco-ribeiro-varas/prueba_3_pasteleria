@@ -10,14 +10,35 @@
         main { max-width: 560px; padding: 2rem; border: 1px solid #f0dfd4; border-radius: 1rem; background: white; }
         h1 { color: #c65e68; }
         p { color: #715e5c; font: 1rem/1.7 Arial, sans-serif; }
+        .code-label { margin-bottom: 0.4rem; }
+        .order-code { margin-top: 0; padding: 0.9rem 1.2rem; border-radius: 0.75rem; background: #fff3ec; color: #9c3e4a; font: bold 1.4rem/1.4 "Courier New", monospace; letter-spacing: 0.06em; }
+        .details { display: grid; gap: 0.75rem; margin: 1.5rem 0; text-align: left; }
+        .details div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #f0dfd4; padding-bottom: 0.5rem; }
+        .details dt { color: #715e5c; font: 0.95rem Arial, sans-serif; }
+        .details dd { margin: 0; font: bold 0.95rem Arial, sans-serif; text-align: right; }
         a { display: inline-block; margin-top: 0.75rem; padding: 0.9rem 1.35rem; border-radius: 999px; background: #c65e68; color: white; font: bold 1rem Arial, sans-serif; text-decoration: none; }
     </style>
 </head>
 <body>
     <main>
         <h1>¡Encargo recibido!</h1>
-        <p>Registramos el encargo {{ encargo.codigo }} de {{ encargo.cantidad }} unidad(es) de {{ encargo.producto.nombre }}.</p>
-        <p>Fecha de retiro: {{ encargo.fecha_retiro }}</p>
+        <p>Gracias, {{ encargo.nombre_cliente }}. Tu encargo quedó registrado.</p>
+        <p class="code-label">Número de encargo</p>
+        <p class="order-code">{{ encargo.codigo_legible }}</p>
+        <dl class="details">
+            <div>
+                <dt>Producto</dt>
+                <dd>{{ encargo.producto.nombre }}</dd>
+            </div>
+            <div>
+                <dt>Cantidad</dt>
+                <dd>{{ encargo.cantidad }} unidad(es)</dd>
+            </div>
+            <div>
+                <dt>Fecha de retiro</dt>
+                <dd>{{ encargo.fecha_retiro }}</dd>
+            </div>
+        </dl>
         <a href="{% url 'inicio' %}">Volver a las tortas</a>
     </main>
 </body>

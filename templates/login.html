@@ -7,6 +7,9 @@
     <p>Ingresa con tu usuario y contraseña.</p>
     <form method="post">
         {% csrf_token %}
+        {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
         {{ form.non_field_errors }}
         {% for campo in form %}
             <label for="{{ campo.id_for_label }}">{{ campo.label }}

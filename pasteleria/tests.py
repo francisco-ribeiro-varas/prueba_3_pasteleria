@@ -1,5 +1,5 @@
 from io import BytesIO
-from datetime import date
+from datetime import date, timedelta
 from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
@@ -7,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 
 from .models import Encargo, Linea, Producto
@@ -15,6 +16,12 @@ from .models import Encargo, Linea, Producto
 class PaginasTest(TestCase):
     def setUp(self):
         self.linea = Linea.objects.create(nombre='Tortas')
+        self.usuario = get_user_model().objects.create_user(
+            username='cliente',
+            first_name='Ana',
+            email='ana@example.com',
+            password='S4f!Qw9$zK2p',
+        )
 
     def crear_producto(self, **campos):
         datos = {
@@ -92,10 +99,12 @@ class PaginasTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Confirmar pedido')
-        self.assertContains(response, 'name="nombre_cliente"')
-        self.assertContains(response, 'name="correo"')
+        self.assertNotContains(response, 'name="nombre_cliente"')
+        self.assertNotContains(response, 'name="correo"')
         self.assertContains(response, 'name="fecha_retiro"')
         self.assertContains(response, 'name="cantidad"')
+        self.assertContains(response, f'min="{timezone.localdate().isoformat()}"')
+        self.assertContains(response, 'max="3"')
         self.assertContains(response, '/media/productos/images.png')
         self.assertContains(response, '/media/productos/images_2.png')
         self.assertContains(response, 'Tortas')
@@ -145,6 +154,28 @@ class PaginasTest(TestCase):
         response = self.client.get('/admin/pasteleria/producto/')
 
         self.assertContains(response, '$ 15.990')
+
+    def test_admin_muestra_usuario_asociado_al_encargo(self):
+        producto = self.crear_producto(stock=1)
+        encargo = Encargo.objects.create(
+            producto=producto,
+            usuario=self.usuario,
+            nombre_cliente=self.usuario.first_name,
+            correo=self.usuario.email,
+            fecha_retiro=timezone.localdate(),
+            cantidad=1,
+        )
+        administrador = get_user_model().objects.create_superuser(
+            username='administrador',
+            email='admin@example.com',
+            password='clave-de-prueba',
+        )
+        self.client.force_login(administrador)
+
+        response = self.client.get(reverse('admin:pasteleria_encargo_changelist'))
+
+        self.assertContains(response, self.usuario.username)
+        self.assertContains(response, f'ENC-{encargo.pk:06d}')
 
     def test_admin_puede_agregar_producto(self):
         usuario = get_user_model().objects.create_superuser(
@@ -278,19 +309,21 @@ class PaginasTest(TestCase):
             precio=15990,
             stock=2,
         )
+        self.client.force_login(self.usuario)
 
         response = self.client.post(
             reverse('detalle_producto', args=[producto.pk]),
             {
-                'nombre_cliente': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'fecha_retiro': '2026-12-20',
+                'fecha_retiro': (timezone.localdate() + timedelta(days=4)).isoformat(),
                 'cantidad': '2',
             },
         )
 
         encargo = Encargo.objects.get()
         self.assertTrue(encargo.codigo)
+        self.assertEqual(encargo.usuario, self.usuario)
+        self.assertEqual(encargo.nombre_cliente, 'Ana')
+        self.assertEqual(encargo.correo, 'ana@example.com')
         self.assertRedirects(response, reverse('pedido_confirmado', args=[encargo.pk]))
         url_confirmacion = response.url
         producto.refresh_from_db()
@@ -307,6 +340,10 @@ class PaginasTest(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Encargo recibido')
+        self.assertContains(response, f'ENC-{encargo.pk:06d}')
+        self.assertNotContains(response, encargo.codigo)
+        self.assertContains(response, 'Torta de chocolate')
+        self.assertContains(response, '2 unidad(es)')
         self.assertEqual(producto.encargos.count(), 1)
 
     def test_compra_no_permite_cantidad_cero(self):
@@ -316,18 +353,82 @@ class PaginasTest(TestCase):
             precio=15990,
             stock=5,
         )
+        self.client.force_login(self.usuario)
 
         response = self.client.post(
             reverse('detalle_producto', args=[producto.pk]),
             {
-                'nombre_cliente': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'fecha_retiro': '2026-12-20',
+                'fecha_retiro': (timezone.localdate() + timedelta(days=4)).isoformat(),
                 'cantidad': '0',
             },
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(producto.encargos.count(), 0)
+
+    def test_compra_sin_sesion_vuelve_al_producto_despues_de_iniciar_sesion(self):
+        producto = self.crear_producto(stock=5)
+        url_producto = reverse('detalle_producto', args=[producto.pk])
+
+        response = self.client.post(
+            url_producto,
+            {
+                'fecha_retiro': (timezone.localdate() + timedelta(days=4)).isoformat(),
+                'cantidad': '1',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            f'{reverse("login")}?next={url_producto}',
+            fetch_redirect_response=False,
+        )
+        response = self.client.get(response.url)
+        self.assertContains(response, f'name="next" value="{url_producto}"')
+
+        response = self.client.post(
+            reverse('login'),
+            {
+                'username': self.usuario.username,
+                'password': 'S4f!Qw9$zK2p',
+                'next': url_producto,
+            },
+        )
+
+        self.assertRedirects(response, url_producto)
+        response = self.client.get(url_producto)
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+
+    def test_compra_rechaza_fecha_anterior_a_hoy(self):
+        producto = self.crear_producto(stock=5)
+        self.client.force_login(self.usuario)
+
+        response = self.client.post(
+            reverse('detalle_producto', args=[producto.pk]),
+            {
+                'fecha_retiro': (timezone.localdate() - timedelta(days=1)).isoformat(),
+                'cantidad': '1',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'La fecha de retiro no puede ser anterior a hoy.')
+        self.assertEqual(producto.encargos.count(), 0)
+
+    def test_compra_no_permite_cantidad_mayor_a_tres(self):
+        producto = self.crear_producto(stock=5)
+        self.client.force_login(self.usuario)
+
+        response = self.client.post(
+            reverse('detalle_producto', args=[producto.pk]),
+            {
+                'fecha_retiro': (timezone.localdate() + timedelta(days=4)).isoformat(),
+                'cantidad': '4',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['formulario'].errors.get('cantidad'))
         self.assertEqual(producto.encargos.count(), 0)
 
     @override_settings(DEBUG=True)
@@ -350,13 +451,12 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Agotado por hoy')
         self.assertContains(response, 'Stock: 0')
         self.assertNotContains(response, 'Confirmar pedido')
+        self.client.force_login(self.usuario)
 
         response = self.client.post(
             reverse('detalle_producto', args=[producto.pk]),
             {
-                'nombre_cliente': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'fecha_retiro': '2026-12-20',
+                'fecha_retiro': (timezone.localdate() + timedelta(days=4)).isoformat(),
                 'cantidad': '1',
             },
         )
@@ -372,13 +472,12 @@ class PaginasTest(TestCase):
             precio=15990,
             stock=2,
         )
+        self.client.force_login(self.usuario)
 
         response = self.client.post(
             reverse('detalle_producto', args=[producto.pk]),
             {
-                'nombre_cliente': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'fecha_retiro': '2026-12-20',
+                'fecha_retiro': (timezone.localdate() + timedelta(days=4)).isoformat(),
                 'cantidad': '3',
             },
         )
@@ -497,8 +596,13 @@ class ModelosTest(TestCase):
             apto_celiacos=False,
             imagen='productos/prueba.png',
         )
+        usuario = get_user_model().objects.create_user(
+            username='cliente',
+            password='S4f!Qw9$zK2p',
+        )
         Encargo.objects.create(
             producto=producto,
+            usuario=usuario,
             codigo='ENC-UNICO',
             nombre_cliente='Ana Pérez',
             correo='ana@example.com',
@@ -510,6 +614,7 @@ class ModelosTest(TestCase):
             with transaction.atomic():
                 Encargo.objects.create(
                     producto=producto,
+                    usuario=usuario,
                     codigo='ENC-UNICO',
                     nombre_cliente='Otra persona',
                     correo='otra@example.com',

@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 
@@ -52,16 +53,25 @@ class Encargo(models.Model):
         related_name='encargos',
     )
     codigo = models.CharField(max_length=40, unique=True, default=uuid.uuid4)
-    nombre_cliente = models.CharField(max_length=120)
+    nombre_cliente = models.CharField(max_length=150)
     correo = models.EmailField()
     fecha_retiro = models.DateField()
     cantidad = models.PositiveIntegerField()
     fecha_creacion = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='encargos',
+    )
 
     class Meta:
         ordering = ['-fecha_creacion']
         verbose_name = 'encargo'
         verbose_name_plural = 'encargos'
 
+    @property
+    def codigo_legible(self):
+        return f'ENC-{self.pk:06d}' if self.pk is not None else 'Pendiente'
+
     def __str__(self):
-        return f'Encargo {self.codigo} - {self.nombre_cliente}'
+        return f'Encargo {self.codigo_legible} - {self.nombre_cliente}'
