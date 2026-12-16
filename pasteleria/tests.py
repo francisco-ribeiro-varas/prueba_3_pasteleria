@@ -104,6 +104,17 @@ class PaginasTest(TestCase):
         self.assertContains(response, 'Apto para celíacos: Sí')
         self.assertContains(response, 'Stock: 3')
 
+    def test_catalogo_y_detalle_son_publicos(self):
+        producto = self.crear_producto(stock=1)
+
+        respuesta_catalogo = self.client.get(reverse('inicio'))
+        respuesta_detalle = self.client.get(reverse('detalle_producto', args=[producto.pk]))
+
+        self.assertEqual(respuesta_catalogo.status_code, 200)
+        self.assertFalse(respuesta_catalogo.wsgi_request.user.is_authenticated)
+        self.assertEqual(respuesta_detalle.status_code, 200)
+        self.assertFalse(respuesta_detalle.wsgi_request.user.is_authenticated)
+
     def test_precio_se_muestra_formateado_a_pesos_chilenos(self):
         self.crear_producto(
             nombre='Torta de chocolate',
@@ -420,15 +431,24 @@ class RegistroTest(TestCase):
         self.assertTrue(response.wsgi_request.user.is_authenticated)
         self.assertContains(response, 'Hola, Ana')
         self.assertContains(response, 'Cerrar sesión')
-        self.assertNotContains(response, reverse('iniciar_sesion'))
+        self.assertNotContains(response, reverse('login'))
 
 
 class InicioSesionTest(TestCase):
     def test_pagina_inicial_muestra_enlaces_de_registro_e_inicio_de_sesion(self):
         response = self.client.get(reverse('inicio'))
 
+        self.assertEqual(reverse('login'), '/login/')
+        self.assertEqual(reverse('logout'), '/logout/')
         self.assertContains(response, reverse('registro'))
-        self.assertContains(response, reverse('iniciar_sesion'))
+        self.assertContains(response, reverse('login'))
+
+    def test_pagina_login_hereda_base_y_muestra_navegacion_publica(self):
+        response = self.client.get(reverse('login'))
+
+        self.assertTemplateUsed(response, 'login.html')
+        self.assertContains(response, 'Iniciar sesión')
+        self.assertContains(response, reverse('registro'))
 
     def test_inicio_sesion_autentica_usuario_y_redirige_al_inicio(self):
         usuario = get_user_model().objects.create_user(
@@ -437,7 +457,7 @@ class InicioSesionTest(TestCase):
         )
 
         response = self.client.post(
-            reverse('iniciar_sesion'),
+            reverse('login'),
             {'username': usuario.username, 'password': 'S4f!Qw9$zK2p'},
         )
 
@@ -448,7 +468,12 @@ class InicioSesionTest(TestCase):
         self.assertContains(response, 'Cerrar sesión')
         self.assertNotContains(response, reverse('registro'))
 
-        self.client.post(reverse('cerrar_sesion'))
+        response = self.client.get(reverse('login'))
+        self.assertContains(response, 'Hola, usuario_existente')
+        self.assertContains(response, reverse('logout'))
+
+        response = self.client.post(reverse('logout'))
+        self.assertRedirects(response, reverse('inicio'))
         response = self.client.get(reverse('inicio'))
         self.assertFalse(response.wsgi_request.user.is_authenticated)
 

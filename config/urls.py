@@ -27,17 +27,14 @@ urlpatterns = [
     path('', views.inicio, name='inicio'),
     path('registro/', views.registro, name='registro'),
     path(
-        'iniciar-sesion/',
-        auth_views.LoginView.as_view(
-            template_name='iniciar_sesion.html',
-            next_page='inicio',
-        ),
-        name='iniciar_sesion',
+        'login/',
+        auth_views.LoginView.as_view(template_name='login.html'),
+        name='login',
     ),
     path(
-        'cerrar-sesion/',
-        auth_views.LogoutView.as_view(next_page='inicio'),
-        name='cerrar_sesion',
+        'logout/',
+        auth_views.LogoutView.as_view(),
+        name='logout',
     ),
     path('productos/<int:pk>/', views.detalle_producto, name='detalle_producto'),
     path('pedidos/<int:pedido_id>/confirmacion/', views.pedido_confirmado, name='pedido_confirmado'),
